@@ -29,107 +29,6 @@ fi
 unset rc
 
 
-HISTCONTROL=ignorespace
-bind '"\e[1;3A": "\C-a\C-k cd ..\C-m"'
-
-alias p='python3'
-alias d='dolphin'
-
-alias u1='ssh u1'
-alias u2='ssh u2'
-alias u3='ssh u3'
-u1tunnel() {
-    ssh -N -L "$1:localhost:$1" u1
-}
-u2tunnel() {
-    ssh -N -L "$1:localhost:$1" u2
-}
-u3tunnel() {
-    ssh -N -L "$1:localhost:$1" u3
-}
- 
-# numbered directory listing
-_DIGITS=1234
-
-# index (0-based) -> label, result in REPLY
-_ncode() {
-  local n=$(($1 + 1)) s=
-  while ((n > 0)); do
-    ((n--))
-    s=${_DIGITS:n%4:1}$s
-    ((n /= 4))
-  done
-  REPLY=$s
-}
-
-# label -> index (0-based), result in REPLY; returns 1 if invalid
-_ndecode() {
-  local s=$1 v=0 i
-  [[ $s =~ ^[1-4]+$ ]] || return 1
-  for ((i = 0; i < ${#s}; i++)); do
-    v=$((v * 4 + ${s:i:1}))
-  done
-  REPLY=$((v - 1))
-}
-
-lsn() {
-  local old=$(shopt -p nullglob dotglob); shopt -s nullglob
-  local i=0 d f
-  for d in */; do
-    _ncode $i
-    printf '%s: %s\n' "$REPLY" "${d%/}"
-    ((i++))
-  done
-  for f in *; do
-    [[ -d $f ]] || printf '%s\n' "$f"
-  done
-  eval "$old"
-}
-
-_numcd() {
-  local n=${READLINE_LINE//[[:space:]]/}
-  _ndecode "$n" || return
-  local idx=$REPLY
-  local old=$(shopt -p nullglob dotglob); shopt -s nullglob
-  local dirs=(*/)
-  eval "$old"
-  local d=${dirs[idx]}
-  if [[ -n $d ]]; then
-    READLINE_LINE="cd -- ${d@Q}"
-    READLINE_POINT=${#READLINE_LINE}
-  fi
-}
-bind -x '"\C-x\C-n": _numcd'
-bind '"\C-m": "\C-x\C-n\C-j"'
-
-# cd is cd+ls
-# cd -s is regular cd
-cd() {
-    if [ "$1" == "-s" ]; then
-        shift
-        builtin cd "$@"
-    else
-        builtin cd "$@" && lsn
-    fi
-}
-
-
-alias john='$HOME/Cybersec_tools/john/run/john'
-alias hashcat='$HOME/Cybersec_tools/hashcat/hashcat'
-
-# Make a directory and enter that new directory
-mkdircd() {
-    mkdir -p "$1"
-    cd "$1"
-}
-alias cdmkdir='mkdircd "$@"'
-# Move a file into a directory then enter that directory
-
-mvcd() {
-    mv "$1" "$2"
-    cd "$2"
-}
-alias cdmv='mvcd "$@"'
 # Human redable ls alias
 alias lh='ls -l -h "$@"'
 # Quick shutdown alias
@@ -143,6 +42,7 @@ alias ee='exit'
 alias ll='ls -alF'
 alias la='ls -A'
 alias l='ls -CF'
+#alias l='lsn'
 
 # Quick source alias
 alias s='source ~/.bashrc'
@@ -163,119 +63,33 @@ unziprm() {
     rm "$1"
 }
 
-# Recursive shred
-smr() {
-    if [ -z "$1" ]; then
-        echo "usage: smr <directory>"
-        return 1
+alias p='python3'
+alias d='dolphin'
+
+# cd is cd+ls
+# cd -s is regular cd
+cd() {
+    if [ "$1" == "-s" ]; then
+        shift
+        builtin cd "$@"
+    else
+                builtin cd "$@" && l
     fi
-
-    if [ ! -d "$1" ]; then
-        echo "not a directory: $1"
-        return 1
-    fi
-
-    printf "Shred and remove '%s'? [y/N]: " "$1"
-    read -r ans
-    case "$ans" in
-        [yY][eE][sS]|[yY]) ;;
-        *) echo "aborted"; return 1 ;;
-    esac
-
-    if ! find "$1" -type f -exec shred -u {} +; then
-        echo "shred failed; directory not removed"
-        return 1
-    fi
-
-    rm -r "$1"
 }
 
-# Quick compile asm
-asm32() {
-    if [ -z "$1" ]; then
-        echo "No file provided"
-        return 1
-    fi
-    filename="${1%.*}"
-    nasm -f elf "$1" -o "${filename}.o"
-    ld -m elf_i386 -o "$filename" "${filename}.o"
+# Make a directory and enter that new directory
+mkdircd() {
+    mkdir -p "$1"
+    cd "$1"
 }
-asm64() {
-    if [ -z "$1" ]; then
-        echo "No file provided"
-        return 1
-    fi
+alias cdmkdir='mkdircd "$@"'
 
-    filename="${1%.*}"
-    nasm -f elf64 "$1" -o "${filename}.o"
-    ld -o "$filename" "${filename}.o"
+# Move a file into a directory then enter that directory
+mvcd() {
+    mv "$1" "$2"
+    cd "$2"
 }
-
-# Mount usb
-mnt() {
-    # Verify the user added the decive as an argument
-    if [ -z "$1" ]; then
-        echo "Usage: mnt <device>"
-        return 1
-    fi
-        # Ask for sudo
-        if ! sudo -v; then
-        return 1
-    fi
-    # Create the directory if it exists
-        if [ ! -d /mnt/$1 ]; then
-           sudo mkdir /mnt/$1
-        fi
-        if ! sudo mount /dev/$1 /mnt/$1; then
-           return 1
-        fi
-        cd /mnt/$1/
-}
-
-# Unmount usb
-unmnt() {
-    # Verify the user added the decive as an argument
-    if [ -z "$1" ]; then
-                echo "Usage: unmnt <device>"
-                return 1
-        fi
-    # Ask for sudo
-        if ! sudo -v; then
-        return 1
-    fi
-        # Return to main directory if the user is in the drives directory
-        if pwd | grep -q "/mnt/$1"; then
-            cd
-        fi
-        sudo umount /dev/$1
-}
-
-# Poweroff hard drive
-poffdrive() {
-    # Verify the user added the decive as an argument
-    if [ -z "$1" ]; then
-                echo "Usage: poffdrive <drive>"
-                return 1
-        fi
-        # Ask for sudo
-    if ! sudo -v; then
-        sudo -v
-    fi
-    # Unmount the device if it is mounted
-        if mount | grep -q "/dev/$1"; then
-            unmnt $1
-        fi
-    sudo udisksctl power-off -b /dev/$1
-}
-
-# Quick tar creator alias
-alias tarmake='tar -cvf "$1.tar" $1'
-# Quick tar extractor alias
-alias taropen='tar -xvf $1'
-# Quick tar zipper command
-alias tarzip='tar -czvf "$1.tar.gz" $1'
-# Quick tar unzipper command
-alias tarunzip='tar -xzvf $1'
+alias cdmv='mvcd "$@"'
 
 # Encrypt a file with a passphrase to a .tar.gz.gpg type
 gpgencrypt() {
@@ -406,49 +220,3 @@ gpgdecrypt() {
 
 export EDITOR=/usr/bin/vim
 export VISUAL=/usr/bin/vim
-
-# ─── Tailscale SSH Gate ────────────────────────────────────────────
-
-_TS_ZONE="trusted"
-_TS_INTERFACE="tailscale0"
-
-ssh-on() {
-  sudo systemctl start sshd &&
-  sudo firewall-cmd --permanent --zone=$_TS_ZONE --add-interface=$_TS_INTERFACE 2>/dev/null
-  sudo firewall-cmd --permanent --zone=$_TS_ZONE --add-service=ssh &&
-  sudo firewall-cmd --reload &&
-  echo "[$(date)] SSH enabled on zone: $_TS_ZONE ($_TS_INTERFACE)" | sudo tee -a /var/log/ssh-gate.log &&
-  echo "✔ Incoming SSH enabled"
-}
-
-ssh-off() {
-  sudo firewall-cmd --permanent --zone=$_TS_ZONE --remove-service=ssh &&
-  sudo firewall-cmd --reload &&
-  sudo ss -K dport = 22 2>/dev/null
-  sudo systemctl stop sshd &&
-  echo "[$(date)] SSH disabled, active sessions killed" | sudo tee -a /var/log/ssh-gate.log &&
-  echo "✔ Incoming SSH disabled"
-}
-
-ssh-status() {
-  echo "=== SSHD ==="
-  systemctl is-active sshd
-
-  echo "=== Firewall ==="
-  if sudo firewall-cmd --zone=$_TS_ZONE --query-service=ssh 2>&1 | grep -q "yes"; then
-    echo "SSH: OPEN"
-  else
-    echo "SSH: BLOCKED"
-  fi
-
-  echo "=== Tailscale Interface ==="
-  if sudo firewall-cmd --zone=$_TS_ZONE --list-interfaces 2>&1 | grep -q "$_TS_INTERFACE"; then
-    echo "$_TS_INTERFACE: in zone $_TS_ZONE"
-  else
-    echo "$_TS_INTERFACE: NOT in zone $_TS_ZONE"
-  fi
-
-  echo "=== Active SSH Sessions ==="
-  ss -tnp dport = 22 | grep -v "^State" || echo "None"
-}
-alias cubeide='distrobox enter stm32 -- /opt/st/stm32cubeide_2.2.0/stm32cubeide_wayland'
