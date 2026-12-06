@@ -91,6 +91,9 @@ mvcd() {
 }
 alias cdmv='mvcd "$@"'
 
+# Alt + Up Arrow: cd ..
+bind '"\e[1;3A": "cd ..\C-m"'
+
 # Encrypt a file with a passphrase to a .tar.gz.gpg type
 gpgencrypt() {
     # Check for a split size in GB. 0 means no splitting
